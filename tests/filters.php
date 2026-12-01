@@ -14,8 +14,8 @@
  * within the tolerance written beside each (float32 on the GPU against PHP's doubles).
  * Prints one line a check, then "FILTERS-OK <n> checks" only when every check passed.
  */
-use Jovian\Engines\OpenGL\OpenGLContext;
-use Jovian\Engines\OpenGL\OpenGLFilters;
+use Jovian\Engines\deprecated2\OpenGLContext;
+use Jovian\Engines\deprecated2\OpenGLFilters;
 use Surface\Contracts\Graphics\Backend;
 use Surface\Contracts\Rendering\Framebuffers\Region;
 use Surface\Contracts\Graphics\Effects\{Blend, BlendMode, Blur, BlurSampling, Channel, ColorMatrix, Composite, CompositeOperator, Displace, EdgeMode, Field, FieldKind, FilterChain, Flood, Noise, NoiseType, Table};

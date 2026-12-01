@@ -11,7 +11,7 @@
  *   zhp computer probe --execute 'require "/path/to/venusian-opengl/tests/raycast.php";'
  */
 
-use Jovian\Engines\OpenGL\OpenGLContext;
+use Jovian\Engines\deprecated2\OpenGLContext;
 use Surface\Contracts\Rendering\Framebuffers\Region;
 use Surface\Contracts\Rendering\Raycasting\Camera;
 use Surface\Contracts\Rendering\Raycasting\Grid;

@@ -13,7 +13,7 @@
  * draws its own way. Antialiased edges come from four samples a pixel, so a byte on an edge may be
  * up to about a quarter step off Velvet's exact coverage, and only edges may differ.
  */
-use Jovian\Engines\OpenGL\OpenGLContext;
+use Jovian\Engines\deprecated2\OpenGLContext;
 use Surface\Contracts\Graphics\Backend;
 use Surface\Contracts\Graphics\CastsRays;
 use Surface\Contracts\Graphics\DrawingContext;

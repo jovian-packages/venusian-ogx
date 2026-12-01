@@ -32,7 +32,7 @@ In an application, ask Graphics for it: `Gfx::engine('opengl')`. Standalone, mak
 ```php
 <?php
 
-use Jovian\Engines\OpenGL\OpenGLContext;
+use Jovian\Engines\deprecated2\OpenGLContext;
 use Surface\Contracts\Graphics\Backend;
 use Surface\Contracts\Rendering\Framebuffers\Region;
 use Surface\Graphics\GEPainter;
