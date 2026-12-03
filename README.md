@@ -1,21 +1,11 @@
 # jovian/venusian-opengl
 
-The `opengl` graphics engine for Venusian Topside. OpenGL 4.1 core through CGL on the Mac, through ext-opengl. It hands out the four resources Graphics knows, on the GPU: framebuffers, a rasterizer, a raycaster and a painter.
-
-## Where it sits
-
-```
-Gfx::engine('opengl') → OpenGLContext (this package) → ext-opengl → CGL → OpenGL
-```
-
-Each resource is the engine's own version of a Graphics type: `OpenGLFramebuffer` is a `GEFramebuffer`, `OpenGLRasterizer` a `GERasterizer`, `OpenGLRaycaster` a `GERaycaster`, `OpenGLGEPainter` a `GEPainter`. Resources from one engine work only with each other.
+The `opengl` GPU driver for Venusian topside: a device for each OpenGL context, the driver's own with no window or one lent with its window, its textures, buffers, shaders, pipelines and passes, through ext-opengl.
 
 ## Requirements
 
-- macOS: OpenGL 4.1 core through CGL. Apple deprecates it; SDK 15.4 still ships it.
-- PHP `~8.4.27||^8.5.12`, ext-opengl ^0.11 (uniform blocks and the integer and float texture formats), `venusian/topside` ^0.11.5.
-- ext-appkit, when loaded, for two things only: reading pixels back (GL writes them to an address, and ext-appkit's `CFData` is the memory there) and showing frames in a view a stage lends. It is not declared: the package installs anywhere.
-- Linux: the engine opens a CGL context; an EGL one is not built yet, and constructing the engine on Linux throws saying so.
+- PHP 8.4 and ext-opengl ^0.11.0. On macOS the driver's own context is CGL with OpenGL 4.1 core; on Linux it is EGL with OpenGL ES 3.0 on a surfaceless display.
+- The test suite also needs ext-posi, and the package does not. ext-posi writes the memory a test hands over as an address and reads the pixels `read()` answers; it is in `require-dev` and `suggest`, never `require`. A test that needs it is skipped where it is not loaded.
 
 ## Install
 
@@ -23,75 +13,50 @@ Each resource is the engine's own version of a Graphics type: `OpenGLFramebuffer
 composer require jovian/venusian-opengl
 ```
 
-The provider is discovered through `extra.venusian.providers`. It registers `opengl` with Graphics on the GPU backend when ext-opengl is loaded.
+The provider is discovered through `extra.venusian.providers` and registers the `opengl` driver with topside's GPU component.
 
 ## Usage
 
-In an application, ask Graphics for it: `Gfx::engine('opengl')`. Standalone, make it yourself. Run as a script; printed values are its output (Apple M1 Pro):
+With `GPU_DRIVER=opengl`, topside's `Gpu` gives a device on a context of the driver's own, with no window:
 
 ```php
-<?php
-
-use Jovian\Engines\deprecated2\OpenGLContext;
-use Surface\Contracts\Graphics\Backend;
-use Surface\Contracts\Rendering\Framebuffers\Region;
-use Surface\Graphics\GEPainter;
+use Surface\Gpu\Gpu;
+use Surface\Gpu\PassSpec;
+use Surface\Gpu\TextureSpec;
 use Surface\NutsAndBolts\Color;
-use Surface\VelvetGE\Recording\PHPLandQueue;
-use Surface\VelvetGE\Recording\VelvetRecorder;
+use Surface\NutsAndBolts\FormatSpec;
+use Surface\Contracts\Gpu\TextureUse;
+use Surface\Contracts\Gpu\TextureFormat;
 
-require 'vendor/autoload.php';
+$device = Gpu::device();
+$texture = $device->texture(new TextureSpec(320, 240, TextureFormat::RGBA8, [TextureUse::TARGET]));
 
-$gl = new OpenGLContext(Backend::GPU, recorder: fn () => new VelvetRecorder(new PHPLandQueue()));
-$frame = $gl->framebuffer(200, 100);
-$gl->painter($frame)->frame(fn (GEPainter $g) => $g
-    ->clear(Color::hex('#101820'))
-    ->roundRect(10, 10, 120, 80, [12, 12, 12, 12], Color::hex('#ff6b35'))
-    ->fillEllipse(150, 50, 30, 30, Color::rgba(64, 200, 255, 0.6)));
+$commands = $device->commands();
+$commands->render(new PassSpec($texture, clear: new Color(1.0, 0.5, 0.0, 1.0)))->end();
+$commands->submit();
 
-echo $gl->modules()['gpu'], "\n";                           // Apple M1 Pro
-echo bin2hex($frame->read(new Region(40, 40, 1, 1))), "\n"; // ff6b35ff
-echo bin2hex($frame->read(new Region(150, 50, 1, 1))), "\n"; // 2d82a6ff
+$memory = $device->read($texture, FormatSpec::rgba8Premultiplied());   // a PixelMemory, top row first
 ```
 
-## What it does
+A shader is handed over in GLSL, named `glsl` on macOS (`#version 410 core`) and `essl` on Linux (`#version 300 es`); its entry point is `main`. Every vertex stage ends by negating `gl_Position.y`, which makes a target's first row its top, as on the other drivers:
 
-- **Framebuffer**: an RGBA8 texture of premultiplied colour, with a four-sample twin antialiased shapes are drawn into. `read()` and `write()` take straight colour. The texture is resolved from the samples when something reads it (a read, a write, a scroll, being shown, being drawn as an image, a backdrop or glass reading it), not after every draw: a resolve is a blit of its own in GL.
-- **Rasterizer**: a path is stencilled, then covered; a path of one convex contour is drawn in one step with no stencil. Hard edges come from the pixel's centre, antialiased ones from four samples a pixel.
-- **Painter**: recording and damage are Topside's shared painter's. A pass uploads its vertices once and its uniform blocks once, then draws each command with its scissor. Curved shapes and shadows are one rectangle each; gradients read a 256-colour ramp kept by its bytes; images read another of the engine's framebuffers. Layers are drawn into sheets rounded up to 64; filters, backdrops and glass run on the GPU, with Velvet's integer arithmetic where Velvet's is integer.
-- **Raycaster**: rays are walked by a pass over a hits target, one pixel a ray's row (OpenGL 4.1 has no compute). A view painted on a framebuffer stays on the GPU; what comes back to PHP (`cast`, `casts`, `fan`, a view as bytes) is one pass and one read.
-
-## Showing frames
-
-On a stage that lends an `NSView`, `attach()` adds a child `NSOpenGLView` of the engine's, the stage's size, at full resolution, drawn by a context that shares the engine's textures. Showing a frame draws its texture into the view's back buffer and swaps; nothing comes back to the CPU. The stage paces showing. `release()` takes the view away. A stage that lends nothing is shown as pixels, through `display()`.
-
-## Measured
-
-Apple M1 Pro, ms, with no window; the timings end with a read, so unfinished GPU work counts.
-
-| | OpenGL | Metal | Vulkan | Velvet (C) |
-|---|---|---|---|---|
-| Kitchen sink shapes scene, 1100 × 360, a frame | 0.40 | 0.40 | 0.43 | 1.20 |
-| The same, every frame resolved | 0.48 | | | |
-| Stroked wave, 1024 × 768, a call | 0.76 | 0.78 | 0.80 | 3.68 |
-| A layer, added to a frame | 0.08 | 0.025 | 0.06 | |
-| Paint a raycast view, 1100 × 360 | 0.077 | 0.106 | 0.158 | |
-| 90 rays back to PHP (`casts`) | 0.36–0.38 | 0.36 | 0.35–0.36 | |
-
-A layer costs one resolve blit of the sheet it is drawn in (0.048 ms of CPU whatever its size), since the frame reads it straight away.
-
-## Testing
-
-Real GPU, no window. Each script takes the path to a `venusian/topside` checkout and uses its `vendor/` and test helpers:
-
-```
-zhp tests/smoke.php   /path/to/venusian/topside   # 65: framebuffers, rasterizer, painter, presenting into an NSView
-zhp tests/filters.php /path/to/venusian/topside   # 35: each filter step against Velvet's
-zhp tests/glass.php   /path/to/venusian/topside   # Kawase levels and panes, byte for byte Velvet's
-zhp tests/raycast.php /path/to/venusian/topside   # 16: rays and views against Velvet's marcher
+```glsl
+gl_Position.y = -gl_Position.y;
 ```
 
-Runbook: [.okf/runbooks/testing.md](.okf/runbooks/testing.md).
+| What a shader binds | Its name in GLSL |
+|---|---|
+| texture slot n of the vertex stage, with its sampler | `uniform sampler2D vertex_texture_n;` |
+| texture slot n of the fragment stage, with its sampler | `uniform sampler2D fragment_texture_n;` |
+| uniform-block slot n of the vertex stage | `layout(std140) uniform vertex_uniforms_n { ... };` |
+| uniform-block slot n of the fragment stage | `layout(std140) uniform fragment_uniforms_n { ... };` |
+| vertex attribute at location n | `layout(location = n) in ...;` |
+
+`Gpu::target($context)` answers the target for a context a window's owner lends while it is current: a `CGLContextObj` on macOS, an `EGLContext` on Linux. Its device is a device on that context, and the same target is answered for the same context while it lives. On Linux `present()` copies what fits of the texture into the window, its first row at the window's top, and swaps. On macOS no call ext-opengl binds answers a lent context's drawable size, so `present()` answers false when the context has no image and otherwise throws a `GpuException` naming that question.
+
+## Earlier code
+
+The package's earlier engines and their shaders and tests are kept in `deprecated/`, `deprecated2/` and `deprecated3/`. None is autoloaded or run.
 
 ## Security
 
@@ -99,4 +64,4 @@ See [SECURITY.md](SECURITY.md).
 
 ## License
 
-MIT.
+MIT. See [LICENSE](LICENSE).

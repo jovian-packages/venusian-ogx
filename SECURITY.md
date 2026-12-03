@@ -21,9 +21,7 @@ weighed for the release line in development; before 1.0 there is no response-tim
 
 ## Security model
 
-- The shaders are the package's own files, never user input, compiled at context setup under the device's own dialect header.
-- A `LentSurface` handle is an address trusted to be a `CGLContextObj` or `EGLContext` (and an `EGLDisplay`), ext-opengl's `fromPointer` rule. It comes only from a toolkit package's canvas.
-- Image sources are read through `toRgba8()` and uploaded at the source framebuffer's own size; a source or target past `GL_MAX_TEXTURE_SIZE` is refused before GL sees it.
-- Reads and uploads are sized by the region: `OpenGLFramebuffer` refuses a region outside the target and an upload whose bytes do not fill its region exactly, and the device sets pack and unpack alignment 1, row length 0 and skips 0 first, so GL never reads or writes past either. Readback regions for a display come from `GLFramebuffer::flushRegion()`.
-- `blitTo()` takes a framebuffer name the canvas owns and runs only in the context the canvas lent.
-- Once the canvas releases its surface the device makes no GL call, so a context the toolkit has destroyed is never made current.
+- A shader's code is the caller's, compiled by OpenGL when the shader is made and linked when the pipeline is made; a refusal comes back as a `GpuException` with OpenGL's own log.
+- `upload()` and `pixels()` read the caller's memory at the address and length given, trusted as ext-opengl trusts an address. A length and an offset are multiples of four bytes, a stride is a whole number of pixels, and pixels must fit the texture at the place given.
+- `read()` answers memory OpenGL maps from a pixel-pack buffer, owned by the `PixelMemory` it answers and unmapped when that goes.
+- A context handed to `Gpu::target()` is ext-opengl's object; the driver knows it by its native handle and makes it current only for its own calls, putting back the context that was current.

@@ -1,5 +1,9 @@
 # Log
 
+## 2026-12-03
+
+* The package is the 'opengl' GPU driver on topside's GPU contracts: OpenGLDriver, a device for each context (the driver's own CGL or EGL context with no window, or one lent), its textures, buffers, samplers, shaders and pipelines, the render pass recorded and run at its end, the copy pass, and OpenGLSwapTarget over a lent context, on ext-opengl a1d7529 (GL_LESS). Every vertex stage ends by negating gl_Position.y, so nothing is flipped to read and the front face is OpenGL's clockwise. present() on Linux copies into the window flipped once and swaps (written, not run); on macOS it answers false with no image and otherwise throws, since no bound call answers a lent context's drawable size. The suite draws on the card with tests/Shaders and reads pixels through ext-posi: DeviceTest 13, CopyTest 5, DrawTest 10 passed on zhp with topside c436b06. The stencil-by-face test fails with the front face set to OpenGL's counter-clockwise. read() of a whole 1024 × 768 texture: 0.216 ms best, 0.310 ms median. [driver](architecture/driver.md)
+
 ## 2026-11-14
 
 * The engine is rebuilt on Topside: `OpenGLContext` with framebuffers, a rasterizer, a painter and a raycaster on the GPU, frames shown through an `NSOpenGLView` of its own. The old engine is parked in `deprecated/`. See [engine](architecture/engine.md) and [testing](runbooks/testing.md).
